@@ -48,19 +48,21 @@ BADGES = {
     'ricoh-daido':    ('MD', 'R', (174, 174, 174), ILLUST_PREFIX + 'high_normal'),
     'ricoh-cross':    ('XP', 'R', (170, 176, 235), ILLUST_PREFIX + 'low_normal'),
     # The two Leica looks are this fork's own presets, so they need two slots
-    # the upstream build never used. The first name is a guess at the missing
-    # illustration level; the fallbacks are other effect-submenu artwork that
-    # the patched menu no longer draws.
+    # the upstream build never used. The illustration artwork ships only three
+    # levels (high/low/mid) and the two Ricoh looks above already took high and
+    # low, so mid is the only level left; its _selected variant is a separate
+    # drawable and serves as the second slot. Both are confirmed present on the
+    # pinned base APK and are referenced by nothing outside the filter menu.
     'leica-classic':  ('LC', 'L', (198, 84, 76), ILLUST_PREFIX + 'mid_normal'),
-    'leica-natural':  ('LN', 'L', (176, 138, 196), ILLUST_PREFIX + 'normal'),
+    'leica-natural':  ('LN', 'L', (176, 138, 196), ILLUST_PREFIX + 'mid_selected'),
 }
+# Only names that exist on the pinned base APK belong here: an illustration
+# level this APK never shipped used to sit first and made every build stop.
 LEICA_FALLBACKS = (
+    ILLUST_PREFIX + 'mid_selected',
     ILLUST_PREFIX + 'mid_normal',
-    ILLUST_PREFIX + 'normal',
-    MENU_PREFIX + 'miniature',
-    MENU_PREFIX + 'toycamera',
-    MENU_PREFIX + 'soft_high_key',
-    MENU_PREFIX + 'high_contrast',
+    ILLUST_PREFIX + 'high_selected',
+    ILLUST_PREFIX + 'low_selected',
 )
 LEICA_PRESETS = ('leica-classic', 'leica-natural')
 
