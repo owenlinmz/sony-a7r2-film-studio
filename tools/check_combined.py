@@ -134,6 +134,9 @@ def main():
     kept = len(icons) - len(ids)
     for e in top:
         assert e.get('IconRes') and e.get('SelectedIconRes'), e.get('ItemId')
+    # One badge per preset: a shared resource is the defect this replaced.
+    distinct = [e.get('IconRes') for e in top]
+    assert len(set(distinct)) == len(distinct), 'presets share one filter icon'
     # A 1x1 placeholder left behind would render as an empty icon on devices
     # whose screen is classified "long".
     def png_size(data):

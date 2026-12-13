@@ -21,6 +21,7 @@ from axml_strings import replace_string as axml_replace_string
 from sign_apk import sign_apk, ensure_pem
 from movie_menu import LABELS as MOVIE_LABELS, patch_movie_menu
 from filter_strength import STRENGTHS, LABELS as STRENGTH_LABELS, blend_profile, patch_strength_menu, strength_methods
+from filter_icons import assign_slots, patch_icons, verify_icons
 from film_profiles import (EXPECTED_HOOK, LEICA_FILE, NATIVE_EFFECTS, NATIVE_MODES,
                            combined_profiles, leica_profiles)
 
@@ -762,13 +763,17 @@ def icon_source(profile):
     return 'richtone-mono' if 'ACROS' in profile.get('official_film', '').upper() else 'pop-color'
 
 
-def icon_map_method(cls, layout_text, profiles):
+def icon_map_method(cls, layout_text, profiles, icon_slots=None):
     existing = base_icon_map(layout_text)
     fallbacks = [name for name in ICON_SOURCE_ORDER if name in existing] or sorted(existing)
     entries = list(existing.items())
     for p in profiles:
-        wanted = icon_source(p)
-        if wanted not in existing:
+        # A badge slot the base APK also lists in its own map keeps both the
+        # numeric map and MenuData's IconRes pointing at the same resource. The
+        # illustration slots have no numeric ID of their own, and the chooser
+        # renders MenuData's IconRes, so only the family fallback can warn.
+        wanted = (icon_slots or {}).get(p['id']) or icon_source(p)
+        if wanted not in existing and wanted != (icon_slots or {}).get(p['id']):
             print(f'Warning: base APK has no {wanted!r} thumbnail; {p["id"]} uses {fallbacks[0]!r}')
         entries.append((p['id'], existing.get(wanted, existing[fallbacks[0]])))
     lines = ['.method private initializeIconMap()V', '    .locals 3',
@@ -870,7 +875,7 @@ def fix_menu_key_exit(layout,cls):
     layout.write_text(text.replace(method,method.replace(call,fixed)),encoding='utf-8')
 
 
-def patch_menu(base,profiles,debug=False,live=True,scrim_alpha=DEFAULT_MENU_SCRIM):
+def patch_menu(base,profiles,debug=False,live=True,scrim_alpha=DEFAULT_MENU_SCRIM,icon_slots=None):
     path=base/'assets/MenuData.xml'
     tree=ET.parse(path)
     parent=next(x for x in tree.iter() if x.get('ItemId')=='ApplicationTop')
@@ -976,7 +981,7 @@ def patch_menu(base,profiles,debug=False,live=True,scrim_alpha=DEFAULT_MENU_SCRI
     cls='L'+OLD.replace('.','/')+'/shooting/layout/PictureEffectPlusOptionMenuLayout;'
     text=layout.read_text(encoding='utf-8')
     layout.write_text(replace_method(text,'initializeIconMap()V',
-                                     icon_map_method(cls,text,profiles)),encoding='utf-8')
+                                     icon_map_method(cls,text,profiles,icon_slots)),encoding='utf-8')
     if live:
         patch_option_menu_live(layout,scrim_alpha)
     fix_menu_key_exit(layout,cls)
@@ -1239,10 +1244,17 @@ def main():
         probe='-probe-'+mode+('-'+effect if effect else '')
         print('Probe look:',profiles[0]['id'],'->',mode,effect)
     subprocess.run(['java','-jar',str(args.apktool),'d','-r','-f',str(args.input),'-o',str(args.work)],check=True)
+    # Resolve badge slots before anything is patched: a missing resource then
+    # stops the build by name, instead of leaving a half-patched work directory.
+    icon_slots=assign_slots(args.work,build_profiles)
     patch_hook(args.work/'smali'/OLD.replace('.','/')/'shooting/camera/RicohHook.smali',build_profiles,args.upstream_hook,args.movie,args.debug,args.native_preview,args.gate_extended_gamma)
-    patch_menu(args.work,build_profiles,args.debug,not args.keep_sample_image,args.menu_scrim)
+    patch_menu(args.work,build_profiles,args.debug,not args.keep_sample_image,args.menu_scrim,icon_slots)
     if args.movie:patch_movie(args.work,args.debug)
     restore_stub_drawables(args.work)
+    # After the placeholder restore: a body that picks drawable-long-nodpi must
+    # receive the badge, not the effect artwork that was just copied over it.
+    icon_manifest=patch_icons(args.work,build_profiles,icon_slots)
+    verify_icons(args.work,build_profiles,icon_slots)
     rename_package(args.work,android_version)
     # Keep attribution and license scope with the installable artifact itself.
     legal=args.work/'assets/legal'
@@ -1278,6 +1290,7 @@ def main():
                   probe_look=args.probe_look,
                   live_filter_chooser=not args.keep_sample_image,
                   menu_scrim_alpha=args.menu_scrim,
+                  unique_filter_icons=icon_manifest['slots'],
                   camera_tested=False,encoded_video_filter_verified=False,
                   source_apk_sha256=EXPECTED,profiles=len(profiles),
                   app_name=APP_NAME,android_version=android_version,
@@ -1288,6 +1301,8 @@ def main():
         leica_white=(args.leica_white if leica else None),
         presets=profiles),ensure_ascii=False,indent=2),encoding='utf-8')
     (root/'validation'/(output.stem+'.json')).write_text(json.dumps(metadata,indent=2),encoding='utf-8')
+    (root/'validation'/(output.stem+'-icons.json')).write_text(
+        json.dumps(icon_manifest,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     print('Built:',output)
 
 if __name__=='__main__':main()
